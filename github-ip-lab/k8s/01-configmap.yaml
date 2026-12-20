@@ -7,6 +7,6 @@ metadata:
 data:
   GITHUB_META_URL: "https://api.github.com/meta"
   GITHUB_RATE_LIMIT_URL: "https://api.github.com/rate_limit"
-  USER_AGENT: "siva-lab"
+  USER_AGENT: "github-lab"
   DB_PATH: "/data/ips.db"
   SYNC_ON_START: "true"
