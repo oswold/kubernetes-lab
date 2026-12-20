@@ -1,0 +1,21 @@
+# Re-checks GitHub every 30 min by calling ip-service. Thanks to the ETag, most runs are cheap 304s.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ip-sync
+  namespace: github-lab
+spec:
+  schedule: "*/30 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: curl
+              image: curlimages/curl:8.10.1
+              args: ["-fsS", "-X", "POST", "http://ip-service/api/sync"]

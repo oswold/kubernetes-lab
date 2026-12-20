@@ -1,0 +1,11 @@
+# Persistent storage for the SQLite file. Survives pod restarts and re-creation.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ip-data
+  namespace: github-lab
+spec:
+  accessModes: ["ReadWriteMany"]
+  resources:
+    requests:
+      storage: 0.5Gi

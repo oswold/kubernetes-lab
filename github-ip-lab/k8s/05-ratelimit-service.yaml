@@ -1,0 +1,44 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ratelimit-service
+  namespace: github-lab
+spec:
+  replicas: 2                 # stateless, so it can scale freely
+  selector:
+    matchLabels: {app: ratelimit-service}
+  template:
+    metadata:
+      labels: {app: ratelimit-service}
+    spec:
+      containers:
+        - name: ratelimit-service
+          image: github-ip-lab/ratelimit-service:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef: {name: github-lab-config}
+          env:
+            - name: GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: github-token
+                  key: GITHUB_TOKEN
+                  optional: true
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8000}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ratelimit-service
+  namespace: github-lab
+spec:
+  selector: {app: ratelimit-service}
+  ports:
+    - port: 80
+      targetPort: 8000

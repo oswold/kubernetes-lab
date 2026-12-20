@@ -1,0 +1,12 @@
+# Non-secret settings, injected into pods as environment variables.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: github-lab-config
+  namespace: github-lab
+data:
+  GITHUB_META_URL: "https://api.github.com/meta"
+  GITHUB_RATE_LIMIT_URL: "https://api.github.com/rate_limit"
+  USER_AGENT: "siva-lab"
+  DB_PATH: "/data/ips.db"
+  SYNC_ON_START: "true"

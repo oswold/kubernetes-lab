@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitHub IP &amp; Rate Limit Lab</title>
+<style>
+:root{--bg:#f7f6f3;--card:#fff;--text:#1f1f1c;--muted:#6b6b64;--line:#e2e0d9;--accent:#2f6fed;--ok:#2e9e5b;--bad:#c23b3b}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#212120;--text:#efeee9;--muted:#9b9a92;--line:#373733;--accent:#6c9bff;--ok:#5cc98a;--bad:#ef7b7b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:1.5rem;margin:0 0 16px}h2{font-size:1.1rem;margin:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:20px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:#fff;padding:7px 14px}
+button.ghost{background:transparent;color:var(--accent)}button:disabled{opacity:.6;cursor:wait}
+.stats{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.stat{border:1px solid var(--line);border-radius:10px;padding:8px 14px}.stat b{display:block;font-size:1.4rem}
+.muted{color:var(--muted);font-size:.85rem}.err{color:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{text-align:left;padding:7px 8px;border-top:1px solid var(--line)}th{color:var(--muted);font-weight:500}
+td.n,th.n{text-align:right}
+details{border-top:1px solid var(--line);padding:6px 0}summary{cursor:pointer}
+pre{max-height:220px;overflow:auto;background:var(--bg);padding:8px;border-radius:8px;font-size:.8rem;margin:6px 0 0}
+.wrap{overflow-x:auto}
+</style>
+</head>
+<body>
+<main>
+<h1>GitHub IP Ranges &amp; API Rate Limits</h1>
+
+<section class="card">
+  <div class="head"><h2>IP ranges (from ip-service)</h2>
+    <div><button class="ghost" id="syncBtn">Sync now</button> <button id="ipBtn">Reload</button></div></div>
+  <div id="ipMsg" class="muted">Loading…</div>
+  <div class="stats" id="ipStats"></div>
+  <div class="wrap"><table id="ipTable" hidden><thead><tr><th>Category</th><th class="n">Total</th><th class="n">IPv4</th><th class="n">IPv6</th></tr></thead><tbody></tbody></table></div>
+  <div id="ipLists"></div>
+</section>
+
+<section class="card">
+  <div class="head"><h2>GitHub API quota (from ratelimit-service)</h2><button id="rlBtn">Refresh quota</button></div>
+  <div id="rlMsg" class="muted">Click “Refresh quota” to call GitHub /rate_limit.</div>
+  <div class="wrap"><table id="rlTable" hidden><thead><tr><th>Bucket</th><th class="n">Limit</th><th class="n">Remaining</th><th class="n">Used</th><th>Resets at (IST)</th><th class="n">In (min)</th></tr></thead><tbody></tbody></table></div>
+</section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const td = (text, cls) => { const e = document.createElement("td"); e.textContent = text; if (cls) e.className = cls; return e; };
+
+async function call(url, opts) {
+  const r = await fetch(url, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail || body.error || ("HTTP " + r.status));
+  return body;
+}
+
+async function loadIps() {
+  $("ipMsg").className = "muted"; $("ipMsg").textContent = "Loading…";
+  try {
+    const d = await call("/api/ips");
+    if (!d.total) { $("ipMsg").textContent = "No data yet. Click “Sync now”."; $("ipTable").hidden = true; $("ipStats").textContent = ""; return; }
+    let v4 = 0, v6 = 0; Object.values(d.categories).forEach(c => { v4 += c.ipv4; v6 += c.ipv6; });
+    $("ipStats").innerHTML = "";
+    [["Total ranges", d.total], ["IPv4", v4], ["IPv6", v6], ["Categories", Object.keys(d.categories).length]].forEach(([k, v]) => {
+      const s = document.createElement("div"); s.className = "stat"; s.innerHTML = "<b></b><span class='muted'></span>";
+      s.firstChild.textContent = v; s.lastChild.textContent = k; $("ipStats").appendChild(s);
+    });
+    $("ipMsg").textContent = `ETag ${d.etag} · last checked ${d.last_checked} UTC · last changed ${d.last_changed} UTC`;
+    const tb = $("ipTable").tBodies[0]; tb.textContent = ""; $("ipLists").textContent = "";
+    Object.entries(d.categories).forEach(([name, c]) => {
+      const tr = document.createElement("tr");
+      tr.append(td(name), td(c.count, "n"), td(c.ipv4, "n"), td(c.ipv6, "n")); tb.appendChild(tr);
+      const det = document.createElement("details"), sum = document.createElement("summary"), pre = document.createElement("pre");
+      sum.textContent = `${name} (${c.count} ranges)`; pre.textContent = c.ranges.join("\n");
+      det.append(sum, pre); $("ipLists").appendChild(det);
+    });
+    $("ipTable").hidden = false;
+  } catch (e) { $("ipMsg").className = "err"; $("ipMsg").textContent = "Error: " + e.message; }
+}
+
+$("ipBtn").onclick = loadIps;
+$("syncBtn").onclick = async () => {
+  $("syncBtn").disabled = true;
+  try { const r = await call("/api/sync", { method: "POST" }); await loadIps(); $("ipMsg").textContent = "Sync result: " + r.status + " · " + $("ipMsg").textContent; }
+  catch (e) { $("ipMsg").className = "err"; $("ipMsg").textContent = "Sync failed: " + e.message; }
+  $("syncBtn").disabled = false;
+};
+
+$("rlBtn").onclick = async () => {
+  $("rlBtn").disabled = true; $("rlMsg").className = "muted"; $("rlMsg").textContent = "Calling GitHub…";
+  try {
+    const d = await call("/api/rate-limit");
+    $("rlMsg").textContent = `Fetched ${d.fetched_at_ist} · ${d.authenticated ? "authenticated (token from Secret)" : "unauthenticated (per-IP limits)"}`;
+    const tb = $("rlTable").tBodies[0]; tb.textContent = "";
+    Object.entries(d.buckets).forEach(([name, b]) => {
+      const tr = document.createElement("tr");
+      if (!b) tr.append(td(name), td("n/a", "n"), td("", "n"), td("", "n"), td(""), td(""));
+      else tr.append(td(name), td(b.limit, "n"), td(b.remaining, "n"), td(b.used, "n"), td(b.reset_ist), td((b.reset_in_seconds / 60).toFixed(1), "n"));
+      tb.appendChild(tr);
+    });
+    $("rlTable").hidden = false;
+  } catch (e) { $("rlMsg").className = "err"; $("rlMsg").textContent = "Error: " + e.message; }
+  $("rlBtn").disabled = false;
+};
+loadIps();
+</script>
+</body>
+</html>
